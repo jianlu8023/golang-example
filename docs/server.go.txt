@@ -1,0 +1,351 @@
+// Package server 提供HTTP服务器封装
+// @Description 基于Gin框架的HTTP服务器封装，支持优雅关闭、HTTPS(TLS1.2/1.3)、HTTP/2(ALPN h2)、TCP KeepAlive、信号监听等功能
+package server
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
+	"golang.org/x/net/http2"
+	"trusted-multi-transport/pkg/config"
+)
+
+// 服务器网络与超时相关默认参数
+// @Description 统一收敛在常量中，避免散落在启动流程各处
+const (
+	// tcpKeepAlive TCP保活探测间隔，用于快速发现掉线的对端（IoT设备多为长连接）
+	tcpKeepAlive = 3 * time.Minute
+	// readHeaderTimeout 读取请求头的最长时间，只约束头部阶段，不影响大包体上传
+	readHeaderTimeout = 15 * time.Second
+	// idleTimeout 空闲长连接的存活时间，超时后服务端主动关闭并发送 GOAWAY(HTTP/2)
+	idleTimeout = 120 * time.Second
+	// maxHeaderBytes 单个请求头集合的最大字节数，防止头部放大攻击
+	maxHeaderBytes = 1 << 20 // 1MB
+	// shutdownTimeout 优雅关闭等待进行中请求完成的最长时间
+	shutdownTimeout = 15 * time.Second
+	// certRenewWarningDays 证书剩余有效期低于该天数时打印告警
+	certRenewWarningDays = 30
+)
+
+// http2Settings HTTP/2 服务端参数（基于 golang.org/x/net/http2，Go 版本锁定 go1.22）
+// @Description 显式配置后由 http2.ConfigureServer 接管 h2 连接，net/http 内置实现不再生效，
+// 同时获得由 RegisterOnShutdown 提供的 h2 GOAWAY 优雅关闭能力
+func http2Settings() *http2.Server {
+	return &http2.Server{
+		// MaxConcurrentStreams 单连接最大并发流数，HTTP/2 规范建议值
+		MaxConcurrentStreams: 250,
+		// MaxReadFrameSize 可接受的单帧最大字节数（合法范围 16KB~16MB）
+		MaxReadFrameSize: 1 << 20,
+		// MaxUploadBufferPerConnection 连接级流控窗口
+		MaxUploadBufferPerConnection: 1 << 20,
+		// MaxUploadBufferPerStream 单流流控窗口
+		MaxUploadBufferPerStream: 1 << 20,
+		// IdleTimeout 空闲连接回收，避免长连接长期占用句柄
+		IdleTimeout: idleTimeout,
+		// NewWriteScheduler 优先级调度器，与 go1.22 内置实现保持一致
+		NewWriteScheduler: func() http2.WriteScheduler {
+			return http2.NewPriorityWriteScheduler(nil)
+		},
+	}
+}
+
+// RouteRegister 路由注册函数类型
+// @Description 定义路由注册回调函数类型，用于在Gin引擎上注册HTTP路由
+type RouteRegister func(r *gin.Engine)
+
+// Server HTTP服务器封装
+// @Description 封装HTTP服务器的完整生命周期管理，包括启动、停止、信号监听等
+type Server struct {
+	config     *config.WebConf    // Web服务配置
+	httpSrv    *http.Server       // HTTP服务器实例
+	listener   net.Listener       // 实际监听器（HTTPS 场景为 tls.Listener）
+	routeSetup RouteRegister      // 路由注册回调函数
+	logger     *zap.SugaredLogger // 日志记录器
+	once       sync.Once          // 确保只执行一次
+	stopCh     chan struct{}      // 停止信号通道
+}
+
+// NewServerWithConfig 使用配置创建服务器
+// @Description 根据日志器和Web配置创建HTTP服务器实例
+// @Param logger *zap.SugaredLogger 日志器实例
+// @Param cfg *config.WebConf Web服务配置
+// @Return *Server 服务器实例
+func NewServerWithConfig(logger *zap.SugaredLogger, cfg *config.WebConf) *Server {
+	return &Server{
+		config: cfg,
+		logger: logger,
+		stopCh: make(chan struct{}),
+	}
+}
+
+// SetupRoutes 设置路由注册回调
+// @Description 设置路由注册回调函数，必须在StartUp之前调用
+// @Param fn RouteRegister 路由注册函数
+func (s *Server) SetupRoutes(fn RouteRegister) {
+	s.routeSetup = fn
+}
+
+// StartUp 启动HTTP服务器并阻塞直到收到关闭信号
+// @Description 启动HTTP服务器，监听系统信号，支持优雅关闭
+// @Return error 启动错误信息
+func (s *Server) StartUp() error {
+	// 构建Gin引擎
+	gin.SetMode(s.config.GinMode)
+	engine := gin.New()
+	engine.Use(gin.Recovery())
+
+	// 注册路由
+	if s.routeSetup != nil {
+		s.routeSetup(engine)
+	}
+
+	addr := fmt.Sprintf("%s:%d", s.config.Address, s.config.Port)
+	if err := s.prepare(addr, engine.Handler()); err != nil {
+		return err
+	}
+
+	// 系统信号通道
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+
+	// 异步启动HTTP服务
+	go func() {
+		if s.config.HttpsEnable {
+			s.logger.Infof("https server starting on %s (TLS %s, h1+h2)", addr, s.tlsVersionText())
+		} else {
+			s.logger.Infof("http server starting on %s", addr)
+		}
+		if err := s.httpSrv.Serve(s.listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			s.logger.Errorf("server error: %v", err)
+			// 主动触发关闭，避免主程序卡住
+			s.Stop()
+		}
+	}()
+
+	// 阻塞等待信号或停止指令
+	select {
+	case <-sigCh:
+		s.logger.Info("received shutdown signal")
+	case <-s.stopCh:
+		s.logger.Info("received explicit stop command")
+	}
+	// 退出信号监听，避免多次StartUp时信号重复投递到已关闭的通道
+	signal.Stop(sigCh)
+
+	return s.doShutdown(context.Background())
+}
+
+// prepare 装配http.Server与监听器
+// @Description 按 https_enable 分支完成：TCP监听(含KeepAlive) -> TLS配置(证书链/套件/ALPN) -> HTTP/2注册 -> tls.NewListener包装。
+// 与StartUp拆开，便于一键启动前将证书错误、端口占用等失败原因同步返回给调用方。
+// @Param addr string 监听地址，如 0.0.0.0:9876
+// @Param handler http.Handler HTTP处理入口
+// @Return error 监听或证书加载失败的原因
+func (s *Server) prepare(addr string, handler http.Handler) error {
+	s.httpSrv = &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: readHeaderTimeout,
+		IdleTimeout:       idleTimeout,
+		MaxHeaderBytes:    maxHeaderBytes,
+	}
+
+	// 先建裸 TCP 监听，再用 tls.NewListener 包装；
+	// 不用 ListenAndServeTLS 是为了在包装前完成 TLSConfig(含 NextProtos h2) 与 HTTP/2 注册，
+	// 且证书加载、端口占用等错误能在启动阶段同步拿到
+	tcpListener, err := newTCPListener(context.Background(), addr)
+	if err != nil {
+		return fmt.Errorf("监听 %s 失败: %w", addr, err)
+	}
+
+	if !s.config.HttpsEnable {
+		s.listener = tcpListener
+		return nil
+	}
+
+	tlsConfig, err := s.buildTLSConfig()
+	if err != nil {
+		_ = tcpListener.Close()
+		return fmt.Errorf("加载TLS证书失败: %w", err)
+	}
+	s.httpSrv.TLSConfig = tlsConfig
+
+	// 显式装配 HTTP/2：向 TLSConfig 补充 NextProtos(h2) 并注册 TLSNextProto["h2"] 处理函数。
+	// 必须在 tls.NewListener 之前调用，否则 ALPN 协商不到 h2（会默默退化为 HTTP/1.1）
+	if err = http2.ConfigureServer(s.httpSrv, http2Settings()); err != nil {
+		_ = tcpListener.Close()
+		return fmt.Errorf("配置HTTP/2失败: %w", err)
+	}
+
+	s.listener = tls.NewListener(tcpListener, tlsConfig)
+	return nil
+}
+
+// tlsVersionText 输出当前TLS协议版本区间，供启动日志展示
+// @Description 直接把 tls.VersionTLSxx 常量映射成可读版本，避免 0x0303 这类原始值出现在日志里
+// @Return string 形如 "1.2~1.3" 的版本描述
+func (s *Server) tlsVersionText() string {
+	if s.httpSrv == nil || s.httpSrv.TLSConfig == nil {
+		return "unknown"
+	}
+	return tlsVersionName(s.httpSrv.TLSConfig.MinVersion) + "~" + tlsVersionName(s.httpSrv.TLSConfig.MaxVersion)
+}
+
+// tlsVersionName 将TLS协议版本号常量转为可读文本
+// @Param version uint16 tls.VersionTLSxx 常量
+// @Return string 形如 "1.3" 的版本号，未知则返回十六进制原值
+func tlsVersionName(version uint16) string {
+	switch version {
+	case tls.VersionTLS10:
+		return "1.0"
+	case tls.VersionTLS11:
+		return "1.1"
+	case tls.VersionTLS12:
+		return "1.2"
+	case tls.VersionTLS13:
+		return "1.3"
+	default:
+		return fmt.Sprintf("unknown(0x%04x)", version)
+	}
+}
+
+// buildTLSConfig 构建服务端TLS配置
+// @Description 加载证书链(cert_file)、私钥(key_file)与CA(ca_cert_file)，并固定 TLS1.2/1.3 与 AEAD 套件白名单。
+// 证书在此处一次性加载，保证配置错误在启动阶段立刻暴露，而不是首个请求握手时才失败。
+// @Return *tls.Config TLS配置
+// @Return error 加载或校验失败的原因
+func (s *Server) buildTLSConfig() (*tls.Config, error) {
+	// 证书链文件(app-chain.crt)内含 leaf + intermediate，客户端只需信任 root.crt 即可校验
+	cert, err := tls.LoadX509KeyPair(s.config.CertFile, s.config.KeyFile)
+	if err != nil {
+		return nil, fmt.Errorf("加载证书/私钥失败(cert_file=%s, key_file=%s): %w", s.config.CertFile, s.config.KeyFile, err)
+	}
+
+	// 提前解析leaf并回写 Leaf 字段：跳过握手时每连接一次的重复 ASN.1 解析，
+	// 同时拿到到期时间便于运维巡检（tls.Certificate 文档明确建议预置 Leaf）
+	leaf, err := x509.ParseCertificate(cert.Certificate[0])
+	if err != nil {
+		return nil, fmt.Errorf("解析leaf证书失败: %w", err)
+	}
+	cert.Leaf = leaf
+	s.logCertInfo(leaf)
+
+	tlsConfig := &tls.Config{
+		Certificates: []tls.Certificate{cert},
+		CurvePreferences: []tls.CurveID{
+			tls.X25519, tls.CurveP384, tls.CurveP521, tls.CurveP256,
+		},
+		MinVersion: tls.VersionTLS12,
+		MaxVersion: tls.VersionTLS13,
+		// CipherSuites 仅保留 AEAD + 前向保密(ECDHE) 套件；显式赋值后 TLS1.3 套件不受该列表影响。
+		// 必须保留 AES_128_GCM_SHA256：HTTP/2 规范强制要求，否则 http2.ConfigureServer 直接报错。
+		CipherSuites: []uint16{
+			tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+			tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+			tls.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+			tls.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+			tls.TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305,
+			tls.TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305,
+		},
+		// NextProtos 顺序即优先级：优先协商 h2，客户端不支持则回落 http/1.1
+		NextProtos: []string{http2.NextProtoTLS, "http/1.1"},
+	}
+
+	// ca_cert_file 非空时启用客户端证书校验：仅当客户端提供证书时才强制校验（不阻断无证书的探活/浏览器）
+	if caFile := strings.TrimSpace(s.config.CaCertFile); caFile != "" {
+		caPEM, err := os.ReadFile(caFile)
+		if err != nil {
+			return nil, fmt.Errorf("读取CA证书失败(ca_cert_file=%s): %w", caFile, err)
+		}
+		clientCAs := x509.NewCertPool()
+		if !clientCAs.AppendCertsFromPEM(caPEM) {
+			return nil, fmt.Errorf("解析CA证书失败(ca_cert_file=%s)", caFile)
+		}
+		tlsConfig.ClientCAs = clientCAs
+		tlsConfig.ClientAuth = tls.VerifyClientCertIfGiven
+		s.logger.Infof("TLS 客户端证书校验已启用(ca_cert_file=%s)", caFile)
+	}
+
+	return tlsConfig, nil
+}
+
+// logCertInfo 打印证书主体、SAN 与到期时间
+// @Description 证书临近过期时输出WARN，避免因自签证书过期导致客户端握手失败却无从排查
+// @Param leaf *x509.Certificate leaf证书
+func (s *Server) logCertInfo(leaf *x509.Certificate) {
+	days := int(time.Until(leaf.NotAfter) / (24 * time.Hour))
+	subject := leaf.Subject.CommonName
+	if subject == "" {
+		subject = leaf.Subject.String()
+	}
+
+	var names []string
+	names = append(names, leaf.DNSNames...)
+	for _, ip := range leaf.IPAddresses {
+		names = append(names, ip.String())
+	}
+
+	msg := fmt.Sprintf("TLS证书 subject=%s SAN=[%s] 有效期至 %s(剩余%d天)",
+		subject, strings.Join(names, ","), leaf.NotAfter.Format("2006-01-02 15:04:05"), days)
+	if days <= certRenewWarningDays {
+		s.logger.Warnf("%s，请及时用 cert/mkcert.sh --renew app 续期", msg)
+		return
+	}
+	s.logger.Info(msg)
+}
+
+// newTCPListener 创建带KeepAlive探测的TCP监听器
+// @Description 使用 net.ListenConfig 指定 KeepAlive：go1.22 在 accept 出连接时会据此开启
+// SO_KEEPALIVE 并设置 TCP_KEEPIDLE/TCP_KEEPINTVL（同时已默认开启 TCP_NODELAY），
+// 以便及时回收IoT设备异常断电/断网留下的半开连接，避免句柄与goroutine堆积。
+// @Param addr string 监听地址，如 :9876
+// @Return net.Listener TCP监听器
+// @Return error 监听失败原因
+func newTCPListener(ctx context.Context, addr string) (net.Listener, error) {
+	lc := net.ListenConfig{KeepAlive: tcpKeepAlive}
+	return lc.Listen(ctx, "tcp", addr)
+}
+
+// Stop 触发服务器停止
+// @Description 通过关闭stop通道使StartUp返回，用于主动触发服务器关闭
+func (s *Server) Stop() {
+	s.once.Do(func() {
+		close(s.stopCh)
+	})
+}
+
+// doShutdown 执行服务器关闭流程
+// @Description 执行HTTP服务器的优雅关闭流程，等待进行中的请求完成；
+// HTTP/2 连接会先收到 GOAWAY，再等待存量请求结束
+// @Param ctx context.Context 上下文
+// @Return error 关闭错误信息
+func (s *Server) doShutdown(ctx context.Context) error {
+	s.logger.Info("shutting down server...")
+	if s.httpSrv == nil {
+		return nil
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, shutdownTimeout)
+	defer cancel()
+
+	if err := s.httpSrv.Shutdown(ctx); err != nil {
+		s.logger.Errorf("server forced to shutdown: %v", err)
+		return err
+	}
+	s.logger.Info("server stopped")
+	return nil
+}
+
