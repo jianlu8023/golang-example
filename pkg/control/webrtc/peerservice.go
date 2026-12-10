@@ -3,6 +3,9 @@ package webrtc
 import (
 	"context"
 	"fmt"
+	"sync/atomic"
+	"time"
+
 	"github.com/jianlu8023/go-tools/v2/pkg/collections/concurrent"
 	concurrentmap "github.com/jianlu8023/go-tools/v2/pkg/collections/concurrent/map"
 	concurrentqueue "github.com/jianlu8023/go-tools/v2/pkg/collections/concurrent/queue"
@@ -13,8 +16,6 @@ import (
 	"github.com/pion/interceptor/pkg/intervalpli"
 	"github.com/pion/webrtc/v4"
 	"go.uber.org/zap"
-	"sync/atomic"
-	"time"
 )
 
 // DefaultSendMessageTimeout 默认发送消息超时时长
