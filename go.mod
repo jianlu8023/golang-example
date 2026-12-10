@@ -6,7 +6,6 @@ toolchain go1.22.10
 
 replace (
 	github.com/Jeffail/gabs/v2 => github.com/Jeffail/gabs/v2 v2.7.0
-	github.com/alpkeskin/gotoon => ./third_partys/gotoon
 	//github.com/bytedance/sonic => github.com/bytedance/sonic v1.12.6
 	github.com/bytedance/sonic/loader => github.com/bytedance/sonic/loader v0.3.0
 	github.com/cockroachdb/pebble => github.com/cockroachdb/pebble v1.1.0
@@ -102,7 +101,6 @@ replace (
 
 require (
 	github.com/Jeffail/gabs/v2 v2.7.0 // json解析
-	github.com/alpkeskin/gotoon v0.1.0
 	github.com/casbin/casbin/v2 v2.122.0 // 权限控制
 	github.com/cockroachdb/pebble v1.1.0 // kv数据库 pebble
 	github.com/dgraph-io/badger/v4 v4.5.0 // kv数据库 badger

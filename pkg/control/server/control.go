@@ -7,7 +7,6 @@ import (
 	"os"
 	"sync"
 
-	"github.com/jianlu8023/golang-example/pkg/control/ai"
 	"github.com/jianlu8023/golang-example/pkg/control/ants"
 	"github.com/jianlu8023/golang-example/pkg/control/authz"
 	"github.com/jianlu8023/golang-example/pkg/control/captcha"
@@ -56,7 +55,6 @@ type Control struct {
 	redisControl       *redis.Control       // Redis控制器
 	kvDatabaseControl  *kvdatabase.Control  // KvDatabase控制器
 	webRTCControl      *webrtc.Control      // WebRTC控制器
-	aiControl          *ai.Control          // AI控制器
 	certificateControl *certificate.Control // 证书控制器
 	logger             *zap.SugaredLogger   // 日志记录器
 	once               sync.Once            // 确保StartUp只执行一次
@@ -202,18 +200,6 @@ func NewServerControlFromFile() (*Control, error) {
 			return nil, err
 		}
 		control.mfaControl = mfaControl
-	}
-
-	// 检查并创建AI控制器
-	aiConfig := configControl.GetAIConfig()
-	if aiConfig != nil && aiConfig.Enabled {
-		aiControl, err := ai.NewAIControl(aiConfig, control.GetLoggerControl())
-		if err != nil {
-			control.logger.Errorf("[server/control] create ai control failed: %v", err)
-			return nil, err
-		} else {
-			control.aiControl = aiControl
-		}
 	}
 
 	// 检查并创建权限控制器
@@ -441,14 +427,6 @@ func (c *Control) GetWebRTCControl() *webrtc.Control {
 	return c.webRTCControl
 }
 
-// GetAIControl 获取AI控制器
-// @return *ai.Control AI控制器
-func (c *Control) GetAIControl() *ai.Control {
-	c.mutex.RLock()
-	defer c.mutex.RUnlock()
-	return c.aiControl
-}
-
 func (c *Control) GetCertificateControl() *certificate.Control {
 	c.mutex.RLock()
 	defer c.mutex.RUnlock()
@@ -477,7 +455,6 @@ func (c *Control) GetCertificateControl() *certificate.Control {
 // @param redisControl *redis.Control Redis控制器
 // @param kvDatabaseControl *kvdatabase.Control KvDatabase控制器
 // @param webRTCControl *webrtc.Control WebRTC控制器
-// @param aiControl *ai.Control AI控制器
 // @return *Control 服务器控制器实例
 func NewServerControl(dockerControl *docker.Control,
 	configControl *config.Control,
@@ -499,7 +476,6 @@ func NewServerControl(dockerControl *docker.Control,
 	redisControl *redis.Control,
 	kvDatabaseControl *kvdatabase.Control,
 	webRTCControl *webrtc.Control,
-	aiControl *ai.Control,
 	certificateControl *certificate.Control,
 ) *Control {
 	// serverLogger := loggerControl.GenLogger(logger.ModuleServer)
@@ -528,7 +504,6 @@ func NewServerControl(dockerControl *docker.Control,
 		redisControl:       redisControl,
 		kvDatabaseControl:  kvDatabaseControl,
 		webRTCControl:      webRTCControl,
-		aiControl:          aiControl,
 		certificateControl: certificateControl,
 	}
 }
@@ -636,11 +611,6 @@ func (c *Control) StartUp(failedFunc func(err error)) {
 		if c.webRTCControl != nil {
 			c.logger.Debugf("[server/control] starting up webrtc server...")
 			c.webRTCControl.StartUp(failedFunc)
-		}
-
-		if c.aiControl != nil {
-			c.logger.Debugf("[server/control] starting up ai server...")
-			c.aiControl.StartUp(failedFunc)
 		}
 
 		if c.httpControl != nil {
@@ -794,14 +764,6 @@ func (c *Control) Shutdown() error {
 		c.logger.Debugf("[server/control] shutting down webrtc server...")
 		if err := c.webRTCControl.Shutdown(); err != nil {
 			c.logger.Errorf("[server/control] shutdown webrtc server err: %v", err)
-			errs = append(errs, err)
-		}
-	}
-
-	if c.aiControl != nil {
-		c.logger.Debugf("[server/control] shutting down ai server...")
-		if err := c.aiControl.Shutdown(); err != nil {
-			c.logger.Errorf("[server/control] shutdown ai server err: %v", err)
 			errs = append(errs, err)
 		}
 	}

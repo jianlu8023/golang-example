@@ -3,9 +3,10 @@ package config
 import (
 	"time"
 
-	"github.com/jianlu8023/go-tools/v2/pkg/json"
 	"reflect"
 	"strings"
+
+	"github.com/jianlu8023/go-tools/v2/pkg/json"
 )
 
 // marshalConfig 序列化配置结构体，显示所有字段包括false的bool值
@@ -991,27 +992,6 @@ func (c *KvDatabaseConfig) GoString() string {
 	return c.String()
 }
 
-// AIConfig AI配置结构体
-type AIConfig struct {
-	Enabled            bool              `json:"enabled,omitempty" yaml:"enabled,omitempty" mapstructure:"enabled"`                                        // 是否启用
-	APIKey             string            `json:"api_key,omitempty" yaml:"api_key,omitempty" mapstructure:"api_key"`                                        // API密钥
-	APIEndpoint        string            `json:"api_endpoint,omitempty" yaml:"api_endpoint,omitempty" mapstructure:"api_endpoint"`                         // API端点
-	DefaultModel       string            `json:"default_model,omitempty" yaml:"default_model,omitempty" mapstructure:"default_model"`                      // 默认模型
-	Timeout            int               `json:"timeout,omitempty" yaml:"timeout,omitempty" mapstructure:"timeout"`                                        // 超时时间(秒)
-	InsecureSkipVerify bool              `json:"insecure_skip_verify,omitempty" yaml:"insecure_skip_verify,omitempty" mapstructure:"insecure_skip_verify"` // 是否跳过证书验证
-	Headers            map[string]string `json:"headers,omitempty" yaml:"headers,omitempty" mapstructure:"headers"`                                        // 自定义请求头
-	UseToonFormat      bool              `json:"use_toon_format,omitempty" yaml:"use_toon_format,omitempty" mapstructure:"use_toon_format"`                // 是否使用TOON格式减少token使用
-}
-
-// String 返回AIConfig的字符串表示
-// @return string AIConfig的字符串表示
-func (c *AIConfig) String() string {
-	return marshalConfig(c)
-}
-func (c *AIConfig) GoString() string {
-	return c.String()
-}
-
 // CertificateConfig 证书配置结构体
 type CertificateConfig struct {
 	Enabled     bool   `json:"enabled,omitempty" yaml:"enabled,omitempty" mapstructure:"enabled"`                // 是否启用证书功能
@@ -1050,7 +1030,6 @@ type Config struct {
 	IpfsClusterConfig *IpfsClusterConfig `json:"ipfs_cluster_config,omitempty" yaml:"ipfs_cluster_config,omitempty" mapstructure:"ipfs_cluster"` // ipfs cluster配置
 	RedisConfig       *RedisConfig       `json:"redis_config,omitempty" yaml:"redis_config,omitempty" mapstructure:"redis"`                      // Redis配置
 	KvDatabaseConfig  *KvDatabaseConfig  `json:"kvdatabase_config,omitempty" yaml:"kvdatabase_config,omitempty" mapstructure:"kvdatabase"`       // KV数据库配置
-	AIConfig          *AIConfig          `json:"ai_config,omitempty" yaml:"ai_config,omitempty" mapstructure:"ai"`                               // AI配置
 	CertificateConfig *CertificateConfig `json:"certificate_config,omitempty" yaml:"certificate_config,omitempty" mapstructure:"certificate"`    // 证书配置
 	GeoIPConfig       *GeoIPConfig       `json:"geoip_config,omitempty" yaml:"geoip_config,omitempty" mapstructure:"geoip"`                      // GeoIP配置
 
