@@ -53,5 +53,5 @@ tpl/
 test/
 keystore/
 msp/
-uploads/
+dataspace/uploads/
 kvdatabase/

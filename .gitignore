@@ -1,45 +1,29 @@
-### IDEA ###
+### Jetbrains IDE ###
 .idea/
+*.iml
+*.ipr
+*.iws
 
-### logs dir ###
-logs
 
-### pid files ###
-*.pid
-
-### binary files ###
-server.bin
-client.bin
-
-### build files ###
-server.latest
-client.latest
-
-### exe files ###
-server.exe
-client.exe
-
-### db files ###
-db/*.db
-
-### golang files ###
+### Golang Workspace
 go.work
 go.work.sum
 *.swp
 *.out
 *.dll
 *.so
-# vendor/
-test/*
-testdata/*
-uploads/
-kvdatabase/
+vendor/
 
-### tracer files ###
-tracer.json
-logger.json
-meter.json
-metrics.json
+### Project Workspace ###
+logs/
+*.log
+*.pid
+*.exe
 
-# Added by goreleaser init:
+#### Certificates ###
+*.crt
+*.key
+*.csr
+*.srl
+
 dist/
