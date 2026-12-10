@@ -6,12 +6,16 @@ VERSION:=$(shell git rev-parse --abbrev-ref HEAD)-$(shell git describe --tags --
 BUILDTIME=$(shell date +"%Y-%m-%d %H:%M:%S")
 
 server:
+	@mkdir -p bin
+	@printf '*\n' > bin/.gitignore
 	@go build -tags=jsoniter -trimpath -ldflags="-s -w -X 'github.com/jianlu8023/golang-example/version.Version=$(VERSION)'" -o bin/server.bin cmd/server/server.go
 	@echo -e "version: ${VERSION}\ntime: ${BUILDTIME}" > bin/server.latest
 	@echo "server done"
 .PHONY: server
 
 client:
+	@mkdir -p bin
+	@printf '*\n' > bin/.gitignore
 	@go build -tags=jsoniter -trimpath -ldflags="-s -w -X 'github.com/jianlu8023/golang-example/version.Version=$(VERSION)'" -o bin/client.bin cmd/client/client.go
 	@echo -e "version: ${VERSION}\ntime: ${BUILDTIME}" > bin/client.latest
 	@echo "client done"

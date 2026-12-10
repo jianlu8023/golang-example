@@ -65,7 +65,10 @@ function Show-Help {
 # 构建服务端
 function Build-Server {
     Write-Host "[INFO] Building server..." -ForegroundColor Green
-    $Output = go build $BuildFlags -ldflags="$LdFlags" -o server.exe cmd/server/server.go 2>&1
+    # 确保输出目录 bin/ 存在并写入 .gitignore（忽略整个目录）
+    New-Item -ItemType Directory -Force -Path "bin" | Out-Null
+    "*" | Out-File -FilePath "bin/.gitignore" -Encoding utf8 -NoNewline
+    $Output = go build $BuildFlags -ldflags="$LdFlags" -o bin/server.exe cmd/server/server.go 2>&1
     if ($LASTEXITCODE -ne 0) {
         Write-Host "[ERROR] Failed to build server" -ForegroundColor Red
         Write-Host $Output -ForegroundColor Red
@@ -73,19 +76,18 @@ function Build-Server {
     }
     
     # 创建版本信息文件
-    "version: $FullVersion" > server.latest
-    "time: $BuildTime" >> server.latest
+    "version: $FullVersion" > bin/server.latest
+    "time: $BuildTime" >> bin/server.latest
     
-    # 为了与Linux环境保持一致，同时创建.bin文件
-    # Copy-Item server.exe server.bin -ErrorAction SilentlyContinue
-    
-    Write-Host "[SUCCESS] Server built successfully as server.exe (server.bin also created for compatibility)" -ForegroundColor Green
+    Write-Host "[SUCCESS] Server built successfully as bin/server.exe" -ForegroundColor Green
 }
 
 # 构建客户端
 function Build-Client {
     Write-Host "[INFO] Building client..." -ForegroundColor Green
-    $Output = go build $BuildFlags -ldflags="$LdFlags" -o client.exe cmd/client/client.go 2>&1
+    New-Item -ItemType Directory -Force -Path "bin" | Out-Null
+    "*" | Out-File -FilePath "bin/.gitignore" -Encoding utf8 -NoNewline
+    $Output = go build $BuildFlags -ldflags="$LdFlags" -o bin/client.exe cmd/client/client.go 2>&1
     if ($LASTEXITCODE -ne 0) {
         Write-Host "[ERROR] Failed to build client" -ForegroundColor Red
         Write-Host $Output -ForegroundColor Red
@@ -93,24 +95,23 @@ function Build-Client {
     }
     
     # 创建版本信息文件
-    "version: $FullVersion" > client.latest
-    "time: $BuildTime" >> client.latest
+    "version: $FullVersion" > bin/client.latest
+    "time: $BuildTime" >> bin/client.latest
     
-    # 为了与Linux环境保持一致，同时创建.bin文件
-    # Copy-Item client.exe client.bin -ErrorAction SilentlyContinue
-    
-    Write-Host "[SUCCESS] Client built successfully as client.exe (client.bin also created for compatibility)" -ForegroundColor Green
+    Write-Host "[SUCCESS] Client built successfully as bin/client.exe" -ForegroundColor Green
 }
 
 # 清理构建文件
 function Clean-Build {
     Write-Host "[INFO] Cleaning build files..." -ForegroundColor Green
-    Remove-Item -Path "server.exe" -ErrorAction SilentlyContinue
-    Remove-Item -Path "client.exe" -ErrorAction SilentlyContinue
-    Remove-Item -Path "server.bin" -ErrorAction SilentlyContinue
-    Remove-Item -Path "client.bin" -ErrorAction SilentlyContinue
-    Remove-Item -Path "server.latest" -ErrorAction SilentlyContinue
-    Remove-Item -Path "client.latest" -ErrorAction SilentlyContinue
+    Remove-Item -Path "bin/server.exe" -ErrorAction SilentlyContinue
+    Remove-Item -Path "bin/client.exe" -ErrorAction SilentlyContinue
+    Remove-Item -Path "bin/server.bin" -ErrorAction SilentlyContinue
+    Remove-Item -Path "bin/client.bin" -ErrorAction SilentlyContinue
+    Remove-Item -Path "bin/server.latest" -ErrorAction SilentlyContinue
+    Remove-Item -Path "bin/client.latest" -ErrorAction SilentlyContinue
+    # 兼容旧路径残留
+    Remove-Item -Path "server.exe","client.exe","server.bin","client.bin","server.latest","client.latest" -ErrorAction SilentlyContinue
     Write-Host "[SUCCESS] Clean done" -ForegroundColor Green
 }
 

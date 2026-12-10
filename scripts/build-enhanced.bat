@@ -60,29 +60,33 @@ goto :show_help
 REM 构建服务端
 :build_server
     echo [INFO] Building server...
-    go build %BUILD_FLAGS% -ldflags="%LDFLAGS%" -o server.exe cmd/server/server.go
+    if not exist bin mkdir bin
+    > bin\.gitignore echo *
+    go build %BUILD_FLAGS% -ldflags="%LDFLAGS%" -o bin\server.exe cmd/server/server.go
     if errorlevel 1 (
         echo [ERROR] Failed to build server
         exit /b 1
     )
-    echo version: %FULL_VERSION%> server.latest
-    echo time: %BUILDTIME%>> server.latest
-    copy server.exe server.bin >nul 2>&1
-    echo [SUCCESS] Server built successfully as server.exe (server.bin also created for compatibility)
+    echo version: %FULL_VERSION%> bin\server.latest
+    echo time: %BUILDTIME%>> bin\server.latest
+    copy bin\server.exe bin\server.bin >nul 2>&1
+    echo [SUCCESS] Server built successfully as bin\server.exe (server.bin also created for compatibility)
     goto :eof
 
 REM 构建客户端
 :build_client
     echo [INFO] Building client...
-    go build %BUILD_FLAGS% -ldflags="%LDFLAGS%" -o client.exe cmd/client/client.go
+    if not exist bin mkdir bin
+    > bin\.gitignore echo *
+    go build %BUILD_FLAGS% -ldflags="%LDFLAGS%" -o bin\client.exe cmd/client/client.go
     if errorlevel 1 (
         echo [ERROR] Failed to build client
         exit /b 1
     )
-    echo version: %FULL_VERSION%> client.latest
-    echo time: %BUILDTIME%>> client.latest
-    copy client.exe client.bin >nul 2>&1
-    echo [SUCCESS] Client built successfully as client.exe (client.bin also created for compatibility)
+    echo version: %FULL_VERSION%> bin\client.latest
+    echo time: %BUILDTIME%>> bin\client.latest
+    copy bin\client.exe bin\client.bin >nul 2>&1
+    echo [SUCCESS] Client built successfully as bin\client.exe (client.bin also created for compatibility)
     goto :eof
 
 REM 构建所有
@@ -96,6 +100,13 @@ REM 构建所有
 REM 清理构建文件
 :clean
     echo [INFO] Cleaning build files...
+    if exist bin\server.exe del /q bin\server.exe >nul 2>&1
+    if exist bin\client.exe del /q bin\client.exe >nul 2>&1
+    if exist bin\server.bin del /q bin\server.bin >nul 2>&1
+    if exist bin\client.bin del /q bin\client.bin >nul 2>&1
+    if exist bin\server.latest del /q bin\server.latest >nul 2>&1
+    if exist bin\client.latest del /q bin\client.latest >nul 2>&1
+    REM 兼容旧路径残留
     if exist server.exe del /q server.exe >nul 2>&1
     if exist client.exe del /q client.exe >nul 2>&1
     if exist server.bin del /q server.bin >nul 2>&1
