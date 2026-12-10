@@ -5,7 +5,7 @@ datasource:
   db_password: password
   db_host: localhost
   db_port: 3306
-  db_path: db/golang-example.db
+  db_path: dataspace/db/golang-example.db
   max_idle_conn: 10
   max_open_conn: 50
   log_in_console: true
@@ -84,7 +84,7 @@ libp2p:
   #- "dns4/127.0.0.1/udp/2000/quic-v1/p2p/12D3KooWEmsdj6kGx8pcjZWd4QG4bh4FZGuBEiUULWRgScyNHwe"
   persistence:
     enabled: true
-    file_path: data/peerstore-client.json
+    file_path: dataspace/peerstore-client.json
     save_interval: 300
 logger:
   default_log_level: debug
@@ -136,21 +136,21 @@ tracer:
     otel_insecure: true
     # zipkin: http://localhost:9411/api/v2/spans
     zipkin_endpoint: ""
-    file_path: "tracer.json"
+    file_path: "dataspace/tracer.json"
   # logger配置
   logger:
     exporters: "file,none,,"
     otel_protocol: "grpc"
     otel_endpoint: "http://127.0.0.1:4317/v1/logs"
     otel_insecure: true
-    file_path: "logger.json"
+    file_path: "dataspace/logger.json"
   # metrics配置
   metrics:
     exporters: "file,none,,"
     otel_protocol: "grpc"
     otel_endpoint: "http://127.0.0.1:4317/v1/metrics"
     otel_insecure: true
-    file_path: "metrics.json"
+    file_path: "dataspace/metrics.json"
 # KvDatabase配置示例
 kvdatabase:
   # 是否启用KvDatabase功能
@@ -158,4 +158,4 @@ kvdatabase:
   # 数据库类型: leveldb, pebble, badger4
   db_type: "leveldb"
   # 数据库文件存储路径
-  db_path: "./data/kvdatabase"
+  db_path: "dataspace/kvcache/leveldb"

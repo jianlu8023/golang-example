@@ -5,7 +5,7 @@ datasource:
   db_password: password
   db_host: localhost
   db_port: 3306
-  db_path: db/golang-example.db
+  db_path: dataspace/db/golang-example.db
   max_idle_conn: 10
   max_open_conn: 50
   log_in_console: true
@@ -79,7 +79,7 @@ http:
   http2_enabled: true  # 启用HTTP/2支持
   pprof: true
   language: "zh"  # 默认语言设置，支持zh,en
-  upload_dir: "uploads"
+  upload_dir: "dataspace/uploads"
   # panic恢复中间件配置
   # 建议始终启用recovery中间件，防止业务panic导致整个服务崩溃
   recovery:
@@ -183,7 +183,7 @@ libp2p:
   #- "dns4/127.0.0.1/udp/2000/quic-v1/p2p/12D3KooWEmsdj6kGx8pcjZWd4QG4bh4FZGuBEiUULWRgScyNHwe"
   persistence:
     enabled: false
-    file_path: data/peerstore-server.json
+    file_path: dataspace/peerstore-server.json
     save_interval: 300
 logger:
   default_log_level: debug
@@ -256,26 +256,26 @@ tracer:
     otel_insecure: true
     # zipkin: http://localhost:9411/api/v2/spans
     zipkin_endpoint: ""
-    file_path: "tracer.json"
+    file_path: "dataspace/tracer.json"
   # logger配置
   logger:
     exporters: "file,none,,"
     otel_protocol: "grpc"
     otel_endpoint: "http://127.0.0.1:4317/v1/logs"
     otel_insecure: true
-    file_path: "logger.json"
+    file_path: "dataspace/logger.json"
   # metrics配置
   metrics:
     exporters: "file,none,,"
     otel_protocol: "grpc"
     otel_endpoint: "http://127.0.0.1:4317/v1/metrics"
     otel_insecure: true
-    file_path: "metrics.json"
+    file_path: "dataspace/metrics.json"
 kvdatabase:
   enabled: true
   # 数据库类型: leveldb, pebble, badger4
-  db_type: "leveldb"
-  db_path: "kvdatabase"
+  db_type: "pebble"
+  db_path: "dataspace/kvcache/pebble"
 webrtc:
   enabled: true
   #listen_addr: ""
@@ -294,17 +294,6 @@ webrtc:
   max_port: 65500
   log_in_console: true
   disable_multicast_dns: true  # 禁用mDNS，避免Windows下pion/mdns库的已知警告（服务端不需要mDNS隐私保护）
-ai:
-  enabled: true
-  api_key: "your-api-key-here"
-  api_endpoint: "https://api.openai.com/v1/chat/completions"
-  default_model: "gpt-3.5-turbo"
-  timeout: 30
-  insecure_skip_verify: false
-  use_toon_format: false
-  headers: {}
-  #  headers:
-  #    X-API-Key: "your-custom-header"
 certificate:
   enabled: true
   # 默认算法 (RSA/ECC/SM2)
@@ -318,4 +307,4 @@ certificate:
   # CN = commonName              : Example Root CA
   # emailAddress = (未实现对此字段的解析)
   root_subject: "/CN=Example Root CA/O=Example Organization/OU=IT Department/C=CN/ST=Xinjiang/L=Urumqi"
-  cert_path: "certs/generated"  # 证书存储路径
+  cert_path: "dataspace/certificates"  # 证书存储路径

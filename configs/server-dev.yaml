@@ -6,7 +6,7 @@ datasource:
   db_host: localhost
   db_name: myself_example
   db_port: 3306
-  db_path: db/golang-example.db
+  db_path: dataspace/db/golang-example.db
   max_idle_conn: 10
   max_open_conn: 50
   log_in_console: true
@@ -51,7 +51,7 @@ http:
   tls_rca_cert_file: certs/openssl/http-authority.crt
   http2_enabled: true  # 启用HTTP/2支持
   pprof: true
-  upload_dir: "uploads"
+  upload_dir: "dataspace/uploads"
   # IP白名单配置
   ip_white_list:
     enabled: true
