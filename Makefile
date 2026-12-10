@@ -6,14 +6,14 @@ VERSION:=$(shell git rev-parse --abbrev-ref HEAD)-$(shell git describe --tags --
 BUILDTIME=$(shell date +"%Y-%m-%d %H:%M:%S")
 
 server:
-	@go build -tags=jsoniter -trimpath -ldflags="-s -w -X 'github.com/jianlu8023/golang-example/version.Version=$(VERSION)'" -o server.bin cmd/server/server.go
-	@echo -e "version: ${VERSION}\ntime: ${BUILDTIME}" > server.latest
+	@go build -tags=jsoniter -trimpath -ldflags="-s -w -X 'github.com/jianlu8023/golang-example/version.Version=$(VERSION)'" -o bin/server.bin cmd/server/server.go
+	@echo -e "version: ${VERSION}\ntime: ${BUILDTIME}" > bin/server.latest
 	@echo "server done"
 .PHONY: server
 
 client:
-	@go build -tags=jsoniter -trimpath -ldflags="-s -w -X 'github.com/jianlu8023/golang-example/version.Version=$(VERSION)'" -o client.bin cmd/client/client.go
-	@echo -e "version: ${VERSION}\ntime: ${BUILDTIME}" > client.latest
+	@go build -tags=jsoniter -trimpath -ldflags="-s -w -X 'github.com/jianlu8023/golang-example/version.Version=$(VERSION)'" -o bin/client.bin cmd/client/client.go
+	@echo -e "version: ${VERSION}\ntime: ${BUILDTIME}" > bin/client.latest
 	@echo "client done"
 .PHONY: client
 
@@ -21,7 +21,7 @@ build: clean server client
 .PHONY: build
 
 clean:
-	@rm -f server.bin client.bin
+	@rm -f bin/server.bin bin/client.bin bin/server.latest bin/client.latest
 	@echo "clean done"
 .PHONY: clean
 
