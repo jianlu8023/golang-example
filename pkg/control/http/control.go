@@ -175,7 +175,7 @@ func NewWebServerControl(serverConfig *config.HttpServerConfig, loggerControl *l
 	}
 
 	// 注册中间件
-	control.registerMiddlewares(engine)
+	control.registerMiddlewares(engine, webLogger)
 
 	// 配置TLS
 	if err := control.setupTLSConfig(); err != nil {

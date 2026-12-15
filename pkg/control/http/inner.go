@@ -2,6 +2,7 @@ package http
 
 import (
 	"fmt"
+
 	"github.com/gin-gonic/gin"
 	"github.com/jianlu8023/go-tools/v2/pkg/check"
 	"github.com/jianlu8023/go-tools/v2/pkg/stringer"
@@ -20,6 +21,8 @@ import (
 	"github.com/jianlu8023/golang-example/pkg/control/http/middleware/secure"
 	"github.com/jianlu8023/golang-example/pkg/control/tracer"
 	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
+	"go.uber.org/zap"
+
 	"net/http"
 	"net/http/pprof"
 	"strings"
@@ -697,7 +700,7 @@ func (c *Control) validateRouters(routers []commonhttp.RouterHandler) error {
 // registerMiddlewares 注册Gin中间件
 // @description 注册所有HTTP服务器的中间件，包括日志、恢复、IP过滤、安全、限流等
 // @param engine *gin.Engine Gin引擎实例
-func (c *Control) registerMiddlewares(engine *gin.Engine) {
+func (c *Control) registerMiddlewares(engine *gin.Engine, logger *zap.SugaredLogger) {
 	c.logger.Info("[http/control] register gin middleware...")
 
 	// 解析可信代理配置，仅当 RemoteAddr 命中可信代理网段时才信任 X-Forwarded-For / X-Real-IP 头
@@ -726,7 +729,7 @@ func (c *Control) registerMiddlewares(engine *gin.Engine) {
 	engine.Use(recovery.EnableRecovery(c.logger, c.config.Recovery))
 
 	// 2. 输出请求信息
-	engine.Use(middlewarelogger.Logger())
+	engine.Use(middlewarelogger.Logger(logger))
 
 	// 添加语言支持中间件
 	engine.Use(language.EnableLanguageSupport(c.config.Language))
