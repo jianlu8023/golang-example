@@ -3,12 +3,13 @@ package config
 import (
 	"errors"
 	"fmt"
-	"github.com/jianlu8023/go-tools/v2/pkg/colour"
 	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/jianlu8023/go-tools/v2/pkg/colour"
 
 	"github.com/jianlu8023/golang-example/pkg/control/flags"
 
@@ -441,14 +442,6 @@ func (c *Control) GetWebRTCConfig() *WebRTCConfig {
 	c.mutex.RLock()
 	defer c.mutex.RUnlock()
 	return c.config.WebRTCConfig
-}
-
-// GetAIConfig 获取AI配置
-// @return *AIConfig AI配置
-func (c *Control) GetAIConfig() *AIConfig {
-	c.mutex.RLock()
-	defer c.mutex.RUnlock()
-	return c.config.AIConfig
 }
 
 // GetCertificateConfig 获取证书配置
